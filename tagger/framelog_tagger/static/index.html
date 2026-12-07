@@ -434,7 +434,7 @@
   #zoom .fbox.sel { box-shadow: 0 0 0 2px var(--text), 0 0 12px rgba(0,0,0,.6); opacity: 1; }
   #zoom .fbox .label { position: absolute; left: -2px; bottom: 100%; margin-bottom: 3px; font-size: 11px; font-weight: 600; line-height: 1.4; background: rgba(0,0,0,.72); color: var(--text); padding: 1px 7px; border-radius: 7px; white-space: nowrap; }
   #zoom.still .fbox, #zoom.panning .fbox { transition: none; }
-  /* the selected box moves with a drag and resizes from its corners; Draw a box turns a drag on the picture into a new box */
+  /* the selected box moves with a drag and resizes from its corners; Draw box turns a drag on the picture into a new box */
   #zoom .fbox.sel { cursor: move; }
   #zoom .fbox .h { position: absolute; width: 10px; height: 10px; background: var(--text); border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
   #zoom .fbox .h.nw { left: -6px; top: -6px; cursor: nwse-resize; }
@@ -2761,7 +2761,7 @@ function whoGroup(g, live) {
     act.append(ok);
   }
   if (g.type === "low") {
-    const rm = el("button", "primary", on.length === 1 && live.length === 1 ? "Not a face" : "Not faces" + (on.length > 1 ? " (" + on.length + ")" : ""));
+    const rm = el("button", "primary", on.length > 1 ? "Remove boxes (" + on.length + ")" : "Remove box");
     rm.title = "remove the ticked boxes: they won't be written or suggested, and stay removed for this roll (Enter with the name empty)";
     rm.disabled = !on.length; rm.onclick = () => whoRemove(g);
     act.append(rm);
@@ -2780,7 +2780,7 @@ function whoGroup(g, live) {
   act.append(inp);
   if (g.type !== "auto") act.append(name);   // a guess group: Confirm, or type another name and press Enter
   if (g.type === "people" || g.type === "drawn") {
-    const nobody = el("button", null, "Nobody I know");
+    const nobody = el("button", null, "I don't know them");
     nobody.title = "leave the ticked faces unnamed (a passer-by, a crowd): they stop being counted here and aren't written";
     nobody.disabled = !on.length;
     nobody.onclick = () => {
@@ -2862,7 +2862,7 @@ function removeFace(scan, i, gone = true) {
   persistFaces();
   paintKw();
 }
-// "Nobody I know": a real face you won't name (a passer-by). It stays unnamed (not written), and stops being counted
+// "I don't know them": a real face you won't name (a passer-by). It stays unnamed (not written), and stops being counted
 // in Who's this?, the badges and Write's summary. Remembered for the roll like a name.
 function markStranger(scan, i) {
   const f = fc[scan].faces[i];
@@ -2973,7 +2973,7 @@ function dragBox(ev, i, corner) {
   };
   b.addEventListener("pointermove", move); b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
 }
-// with Draw a box on, a drag on the picture makes a new box, then it's selected for naming
+// with Draw box on, a drag on the picture makes a new box, then it's selected for naming
 function drawBox(ev) {
   ev.preventDefault();
   const img = ev.currentTarget, d = $("zoom"), layer = d.querySelector(".faces"), scan = zm.name, [px, py] = picPoint(ev);
@@ -3088,7 +3088,7 @@ function paintFaceBar() {
     no.onclick = () => { setFaceName(scan, i, ""); selectFace(i, false); };
     bar.append(no);
   }
-  const rm = el("button", null, "Not " + what);
+  const rm = el("button", null, "Remove box");
   rm.title = "remove this box: it isn't " + what + ". It won't be written or suggested, and stays removed for this roll";
   rm.onclick = () => { removeFace(scan, i); const j = nextFace(data, i); selectFace(j, j >= 0); };
   bar.append(rm);
@@ -3096,7 +3096,7 @@ function paintFaceBar() {
   bringBack(bar, scan, data, removed);
 }
 function drawButton(bar) {
-  const b = el("button", zm.drawing ? "on" : null, zm.drawing ? "Stop drawing" : "Draw a box");
+  const b = el("button", zm.drawing ? "on" : null, zm.drawing ? "Stop drawing" : "Draw box");
   b.title = "drag over the picture to mark a face the scan missed. Select a box to move it, or drag its corners to resize it";
   b.onclick = () => { if (!zm.drawing) { fSel = -1; paintFaces(); } setDrawing(!zm.drawing); };
   bar.append(b);
