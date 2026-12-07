@@ -23,7 +23,7 @@ All on branch `tagger-ux`. 196 tests pass.
 
 | # | Item | Notes |
 |---|------|-------|
-| 1 | "Who's this? (N)" grid | Header button before Write. Groups: gallery guesses per name (one-click Confirm), unnamed faces clustered by similarity (`POST /api/faces/groups`), drawn boxes, then doubtful boxes with "Not faces". Untick a crop to leave it out; × removes a box; click a crop to open it in the zoom view. Enter names a group and moves on. Crops from `GET /api/crop/{name}` |
+| 1 | "Who's this? (N)" grid | Header button before Write. Groups: gallery guesses per name (one-click Confirm), unnamed faces clustered by similarity (`POST /api/faces/groups`), drawn boxes, then doubtful boxes with "Remove boxes". Untick a crop to leave it out; × removes a box; click a crop to open it in the zoom view. Enter names a group and moves on. Crops from `GET /api/crop/{name}` |
 | 2 | Auto Find faces after Load; restore after reload | Runs in the background with a "finding faces 3/12" chip and Stop. `GET /api/faces/detected` restores cached detections on reload, then finishes the rest |
 | 4 | Contact sheet | Wrapping grid; slider and Ctrl/⌘ + wheel, 130–520 px, remembered per browser; 1600 px thumbs for big cells; ↑/↓ move by row; no empty card slots without an export |
 | 5 | Face names on keyword lines and in the preview | Names Write will add show in green, guesses in italics with "?". `POST /api/preview` builds tags through the same `plan_scan()` Write uses, so the preview matches Write exactly |
@@ -46,7 +46,7 @@ All on branch `tagger-ux`. 196 tests pass.
 | 9a–9c | Card editor | New card: time halfway between neighbours; "same place as #N" for a card with no GPS. Several selected scans: the pencil edits all their cards (shared fields shown, differing ones "varies"). Ctrl/⌘-Enter saves |
 | 15 | Undo covers cards and faces | Card edits (one or several), revert, delete (re-made on undo), naming/removing/"nobody I know" faces; a Who's this? group is one step |
 | 4b | 170 px default cells | 7 across at 1366 px |
-| 1b | Nobody I know | Who's this? action for people and drawn groups: faces stay unnamed, stop counting (badge, Who's this?, Write summary); remembered per roll |
+| 1b | I don't know them | Who's this? action for people and drawn groups: faces stay unnamed, stop counting (badge, Who's this?, Write summary); remembered per roll |
 | 2b | No automatic model download; Stop stays stopped | `faces.Engine.model_ready()`; without the model the header says the first Find faces downloads it. Stop is remembered per roll until Find faces |
 | 17 | Roll tags out of the header | Make/Camera/Film/ISO shown with the roll keywords in the keyword bar ("every scan"), with what isn't set |
 | R1 | Set-once parts fold | ExifTool and the Lightroom library fold to one line once set; Change opens them |
@@ -54,7 +54,7 @@ All on branch `tagger-ux`. 196 tests pass.
 | R3 | Short Rename preview | Three files, then "… and N more" to expand |
 | R4, R5 | Rename goes on to Load | No question (the preview is the question; renaming again undoes it). After it, the panel folds to "renamed to X ✓" and focus moves to Load roll |
 | R6 | Fallback zone only when needed | Hidden when every frame in the export has its own zone (`no_zone` in export_info) |
-| R7 | Remove doubtful boxes from the keyboard | In Who's this?, Enter or Delete with the name empty on the doubtful group = Not faces |
+| R7 | Remove doubtful boxes from the keyboard | In Who's this?, Enter or Delete with the name empty on the doubtful group = Remove boxes |
 | R8 | No Name all on guess groups | Confirm, or type another name and Enter |
 | R9 | Confirm all guesses | One button in Who's this?'s header, one undo step |
 | R10 | Make a missing card from the Write summary | A scan without a card's number opens New card for it |

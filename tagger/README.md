@@ -319,12 +319,12 @@ them as a crop, grouped:
   pets apart), so a friend or stranger on six frames is named once. The grouping is untuned and errs towards
   splitting one person into two groups rather than joining two people;
 - boxes you drew, one each;
-- last, the boxes the detector isn't sure are faces, outlined in amber, with **Not faces** to remove them all at once
+- last, the boxes the detector isn't sure are faces, outlined in amber, with **Remove boxes** to remove them all at once
   (Enter, or Delete, with the name field empty does the same).
 
 Each group has the gallery's suggestions as buttons and a name field that completes from the gallery and your keyword
 library. Untick a crop that doesn't belong before naming the group; **×** on a crop removes that box (not a face).
-**Nobody I know** leaves the ticked faces unnamed (a passer-by, a crowd): they stop being counted here, in the badges
+**I don't know them** leaves the ticked faces unnamed (a passer-by, a crowd): they stop being counted here, in the badges
 and in Write's summary, and aren't written. That's remembered for the roll. Click
 a crop to open its scan with that face selected. **Enter** names the highlighted group and moves to the next (on a
 guessed group, an empty field confirms the guess; on others it just moves on); Esc closes. Names chosen here are the
