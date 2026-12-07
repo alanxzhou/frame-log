@@ -149,6 +149,8 @@ class Pair(BaseModel):
     entry: Optional[int] = None  # index into session.entries; None writes roll-wide tags only
     keywords: list[str] = []     # this scan's own keywords, on top of the roll's
     faces: Optional[list[FaceTag]] = None   # None: faces weren't looked at for this scan, leave its regions alone
+    caption: Optional[str] = None   # the scan's own caption, in place of its card's notes; None: the notes
+    rating: Optional[int] = None    # 0 to 5 stars; None: leave the file's rating alone
 
 
 class WriteRequest(BaseModel):
@@ -419,7 +421,7 @@ class ScanPlan:
 
 
 def plan_scan(state: AppState, s: Session, scan: ScanInfo, entry: Optional[LogEntry], kws: list[str],
-              faces: Optional[list["FaceTag"]]) -> ScanPlan:
+              faces: Optional[list["FaceTag"]], caption: Optional[str] = None, rating: Optional[int] = None) -> ScanPlan:
     """The ExifTool args for one scan: its card's tags, its keywords and named faces, and the face regions merged
     with the ones already in the file. Reads the file's regions (ExifTool) but changes nothing."""
     named, learn, note = [], [], ""
@@ -462,7 +464,10 @@ def plan_scan(state: AppState, s: Session, scan: ScanInfo, entry: Optional[LogEn
     # a named face is also a keyword, which is what Lightroom lists; so is every name left on a region in the file
     kws = merge(kws, [f.name for f in named], kept_names)
     # A scan that has keywords and is given none (and no roll ones) gets them cleared, as you'd expect.
-    args = build_args(entry, s.ctx, kws, clear_keywords=bool(scan.keywords), face_args=face_args)
+    # Likewise a caption or rating taken off a scan that has one in the file.
+    args = build_args(entry, s.ctx, kws, clear_keywords=bool(scan.keywords), face_args=face_args,
+                      caption=caption, clear_caption=caption is not None and bool(scan.caption),
+                      rating=rating, clear_rating=rating is not None and bool(scan.rating))
     return ScanPlan(args=args, keywords=kws, named=named, learn=learn, regions=len(named) if face_args else 0, note=note,
                     region_names=merge(kept_names) if face_args else None)
 
@@ -827,7 +832,7 @@ def create_app(state: AppState) -> FastAPI:
         if p.faces is not None and any(len(f.box) != 4 for f in p.faces):
             raise HTTPException(400, "a face box needs x, y, w, h")
         entry = s.entry(p.entry) if p.entry is not None else None
-        plan = plan_scan(state, s, scan, entry, p.keywords, p.faces)
+        plan = plan_scan(state, s, scan, entry, p.keywords, p.faces, p.caption, p.rating)
         return {"args": plan.args, "note": plan.note, "faces": plan.regions, "keywords": merge(s.ctx.keywords, plan.keywords)}
 
     @app.post("/api/entries")
@@ -888,25 +893,34 @@ def create_app(state: AppState) -> FastAPI:
                 raise HTTPException(400, f"unknown entry {p.entry}")
             if p.faces is not None and any(len(f.box) != 4 for f in p.faces):
                 raise HTTPException(400, f"a face box needs x, y, w, h ({p.scan})")
-            jobs.append((scan, p.entry, None if p.entry is None else s.entries[p.entry], p.keywords, p.faces))
+            if p.rating is not None and not 0 <= p.rating <= 5:
+                raise HTTPException(400, f"a rating is 0 to 5 stars ({p.scan})")
+            jobs.append((scan, p, None if p.entry is None else s.entries[p.entry]))
 
         def run(job):
-            scan, idx, entry, kws, faces = job
+            scan, p, entry = job
+            idx = p.entry
             dst = scan.path if s.in_place else s.out_dir / scan.name
-            plan = plan_scan(state, s, scan, entry, kws, faces)
+            plan = plan_scan(state, s, scan, entry, p.keywords, p.faces, p.caption, p.rating)
             try:
                 write_tags(state.exiftool, scan.path, dst, plan.args)
                 written = merge(s.ctx.keywords, plan.keywords)
                 if s.in_place:   # copies start from the original each time, so only then has the file changed
                     scan.tagged = True
                     scan.keywords = written
+                    # what the file holds now, so taking the caption or rating off later clears it
+                    caption = (p.caption if p.caption is not None else (entry.notes if entry else "")).strip()
+                    if caption or p.caption is not None:
+                        scan.caption = caption
+                    if p.rating is not None:
+                        scan.rating = p.rating
                     if plan.region_names is not None:
                         scan.region_names = plan.region_names
                     s.file_regions.pop(scan.name, None)   # read again when its faces are next shown
                     scan.version = file_version(scan.path)   # keeps the UI's image URLs in step with the file
                 return ({"scan": scan.name, "entry": idx, "ok": True, "path": str(dst), "keywords": written,
                          "v": scan.version, "faces": plan.regions, "note": plan.note, "tagged": scan.tagged,
-                         "region_names": scan.region_names},
+                         "region_names": scan.region_names, "caption": scan.caption, "rating": scan.rating},
                         [(n, d, str(scan.path)) for n, d in plan.learn])
             except (ExifToolError, OSError) as e:
                 return {"scan": scan.name, "entry": idx, "ok": False, "error": str(e)}, []

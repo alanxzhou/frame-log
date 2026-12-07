@@ -210,7 +210,9 @@
   .thumb { aspect-ratio: var(--ar); background: var(--img); border-radius: 9px; position: relative; overflow: hidden; }
   .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
   .scan .name { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10.5px; line-height: 14px; padding: 5px 2px 0; color: var(--muted); white-space: nowrap; min-width: 0; }
-  .scan .name > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .scan .name > .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .scan .name .rated { flex: none; color: var(--text); font-size: 10px; letter-spacing: -.5px; }
+  .scan .kws .cap { font-style: italic; color: var(--muted); }
   .scan .idx { flex: none; color: var(--muted); opacity: .7; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
   .scan .kws { font-size: 11px; line-height: 16px; height: 16px; padding: 0 2px 4px; box-sizing: content-box; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .scan .kws:empty::before { content: "no keywords"; color: var(--muted); opacity: .5; }
@@ -377,6 +379,21 @@
   .kw-sugg { flex: 1; min-width: 0; display: flex; gap: 6px; overflow: hidden; }
   .kw-sugg .none { font-size: 11.5px; color: var(--muted); }
   .kw-roll { flex: none; display: flex; align-items: center; gap: 6px; cursor: help; }
+  .cap-box {
+    flex: 1; min-width: 0; font: inherit; font-size: 12.5px; color: var(--text); background: var(--input);
+    border: 1px solid var(--line); border-radius: 12px; padding: 7px 10px; box-shadow: inset 0 1px 3px rgba(0,0,0,.35); outline: 0;
+  }
+  .cap-box:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .cap-box::placeholder { color: var(--muted); }
+  .cap-box:disabled { opacity: .5; }
+  .cap-box.note { color: var(--muted); font-style: italic; }
+  .rate-label { width: auto; margin-left: 6px; }
+  .stars { flex: none; display: flex; align-items: center; gap: 1px; }
+  .stars button { background: none; box-shadow: none; padding: 0 2px; font-size: 18px; line-height: 1; color: var(--led-off); }
+  .stars button.on { color: var(--text); }
+  .stars .varies { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-left: 6px; min-width: 40px; }
+  .entry .ln.notes.own { font-style: italic; }
+  #zoom .name .rated { margin-left: 10px; color: var(--text); }
   .kw-roll b { font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
   .kw-roll .unset { font-size: 11px; color: var(--muted); font-style: italic; }
   .kw.roll { background: transparent; box-shadow: inset 0 0 0 1px var(--line); padding: 3px 10px; }
@@ -701,10 +718,16 @@
     <span class="kw-roll" id="kwRoll"></span>
     <button id="kwLibBtn" title="Every keyword you've used, kept on this computer">Library…</button>
   </div>
+  <div class="kw-row">
+    <span class="kw-label">Caption</span>
+    <input type="text" id="capInput" class="cap-box" autocomplete="off" aria-label="caption of the selected scans">
+    <span class="kw-label rate-label">Rating</span>
+    <div class="stars" id="rateStars"></div>
+  </div>
 </div>
 
 <div class="help" id="help" hidden>
-  click a scan and type to keyword it · arrow keys move the selection · double-click a scan to view it large · drag a scan or a card onto another cell to swap · <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6 9.2 1.6v8.8z"/></svg> <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.8 6 2.8 1.6v8.8z"/></svg> (on hover) shift this scan or card and everything after it · double-click a log card to edit it · copy a card, then paste it into a cell with none · click a frame # to preview the tags · Ctrl + wheel resizes
+  click a scan and type to keyword it · arrow keys move the selection · ] / [ add or take off a star · double-click a scan to view it large · drag a scan or a card onto another cell to swap · <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6 9.2 1.6v8.8z"/></svg> <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9.8 6 2.8 1.6v8.8z"/></svg> (on hover) shift this scan or card and everything after it · double-click a log card to edit it · copy a card, then paste it into a cell with none · click a frame # to preview the tags · Ctrl + wheel resizes
 </div>
 
 <dialog id="editor">
@@ -780,9 +803,11 @@ let writtenSig = {};   // scan name -> what it looked like when written (sigOf),
 let clip = null;       // id of the copied card, pasted into an empty slot as a new card
 let kw = {};           // scan name -> its own keywords (the roll's are added to every scan on Write)
 let kwOrder = [];      // keywords used on this roll, in the order first used: suggestions fall back to these
+let rating = {};       // scan name -> 1 to 5 stars (none: 0)
+let caption = {};      // scan name -> its own caption, which replaces its card's notes ("" = no caption); none: the notes
 let sel = new Set();   // selected scan names: the keyword box works on these
 let anchor = null, lead = null;   // shift-click / shift-arrow ranges run anchor..lead
-let undoStack = [];    // what Ctrl/⌘-Z undoes, newest last: {what, kw: keywords snapshot} or {what, cols, mode: pairing snapshot, card: id of a card made by the step}
+let undoStack = [];    // what Ctrl/⌘-Z undoes, newest last: {what, kw: keywords snapshot} or {what, meta: ratings and captions snapshot} or {what, cols, mode: pairing snapshot, card: id of a card made by the step}
 let fc = {};           // scan name -> {width, height, faces: [{id, key, box, low, suggestions, name, auto, gone, drawn}]}, filled by Find faces
 let fcNames = {};      // scan name -> {box key: name}: the names you chose ("" = cleared, null = not a face), kept for this roll across reloads
 let fcBoxes = {};      // scan name -> {box key: [x, y, w, h]}: boxes you moved (keyed by where the detector put them) or drew (keys "d...")
@@ -824,10 +849,12 @@ function showStrip() {
   renderTags();
   results = {}; writtenSig = {}; clip = null;
   sel = new Set(); anchor = lead = null; undoStack = [];
+  rating = {}; caption = {};   // this roll's are restored once it's paired (a caption is compared with its card's note)
   restoreKw();
   restoreFaces();
   $("strip").scrollTop = 0;   // a new roll starts at the top; render() keeps the place on a re-render of the same roll
   if (!restore()) autoPair(); else render();
+  restoreMeta(); paintKw();
   startFaces();
 }
 
@@ -1146,6 +1173,9 @@ async function undoStep(step) {
   if (step.kw) {
     ({ kw, order: kwOrder } = JSON.parse(step.kw));
     persistKw(); paintKw();
+  } else if (step.meta) {
+    ({ rating, caption } = JSON.parse(step.meta));
+    persistMeta(); paintKw();
   } else if (step.cards) {   // card edits: put the values back
     try {
       let j = null;
@@ -1221,7 +1251,7 @@ function sigOf(scan) {
   const c = cols.find((x) => x.scan === scan);
   if (!c) return "";
   const p = pairFor(c), e = p.entry != null ? S.entries.find((x) => x.id === p.entry) : null;
-  return JSON.stringify([e ? cardFields(e) : null, p.keywords, p.faces || null, S.roll_keywords, S.iso || null]);
+  return JSON.stringify([e ? cardFields(e) : null, p.keywords, p.faces || null, p.caption ?? null, p.rating, S.roll_keywords, S.iso || null]);
 }
 const changedSince = (scan) => !!results[scan]?.ok && writtenSig[scan] !== sigOf(scan);
 // "written" on a scan, or "changed since Write" once you've changed it after
@@ -1243,7 +1273,8 @@ function paintResult(cell, scan) {
   if (b) cell.append(b);
 }
 function pairFor(c) {   // one scan as Write (and the tag preview) gets it
-  const p = { scan: c.scan, entry: c.entry, keywords: kw[c.scan] || [] };
+  const p = { scan: c.scan, entry: c.entry, keywords: kw[c.scan] || [], rating: rating[c.scan] || 0 };
+  if (c.scan in caption) p.caption = caption[c.scan];   // else Write uses the card's notes
   // only scans whose faces were looked at: for the rest, Write leaves any regions in the file alone
   // confirmed: a name you gave (confirmed, typed, picked, drawn), not the gallery's guess; only those teach the gallery
   // file: a region already in the file; one you removed is sent too (gone), so Write takes it out of the file
@@ -1256,6 +1287,25 @@ function pairFor(c) {   // one scan as Write (and the tag preview) gets it
 function storeKey() { return "framelog-tagger:" + S.scans_dir + "|" + S.log_path; }
 function persist() { try { localStorage.setItem(storeKey(), JSON.stringify(cols)); } catch (e) {} }
 function persistKw() { try { localStorage.setItem(storeKey() + "#kw", JSON.stringify({ kw, order: kwOrder })); } catch (e) {} }
+function persistMeta() { try { localStorage.setItem(storeKey() + "#meta", JSON.stringify({ rating, caption })); } catch (e) {} }
+function restoreMeta() {
+  // Saved ratings and captions for this roll, else the ones already in the files. A file's caption that is its
+  // card's notes (an earlier Write) isn't a caption of its own: it follows the notes.
+  const names = new Set(S.scans.map((s) => s.name));
+  rating = {}; caption = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem(storeKey() + "#meta") || "null");
+    if (saved) {
+      for (const [n, r] of Object.entries(saved.rating || {})) if (names.has(n) && r >= 1 && r <= 5) rating[n] = r;
+      for (const [n, t] of Object.entries(saved.caption || {})) if (names.has(n) && typeof t === "string") caption[n] = t;
+      return;
+    }
+  } catch (e) {}
+  for (const s of S.scans) {
+    if (s.rating) rating[s.name] = s.rating;
+    if (s.caption && s.caption !== noteOf(s.name)) caption[s.name] = s.caption;
+  }
+}
 function restoreKw() {
   // Saved keywords for this roll, else the ones already in the files (minus the roll's, which Write adds anyway).
   const names = new Set(S.scans.map((s) => s.name));
@@ -1452,7 +1502,7 @@ function render() {
       const img = document.createElement("img");
       img.src = thumbUrl(s.name); img.loading = "lazy"; img.alt = s.name; img.dataset.name = s.name;
       thumb.append(img);
-      name.append(el("span", null, s.name));
+      name.append(el("span", "fn", s.name), el("span", "rated"));
       name.title = s.name;
       sc.append(thumb, name, el("div", "kws"));
       sc.dataset.scan = s.name;
@@ -1495,8 +1545,9 @@ function render() {
       if (e.lens) gear.append(el("span", "lens", e.lens));
       if (expo) gear.append(el("span", "expo", expo));
       gear.title = [e.lens && "lens: " + e.lens, expo && "exposure: " + expo].filter(Boolean).join("\n");
-      const notes = el("div", "ln notes", e.notes || "");
-      notes.title = e.notes || "";
+      const notes = el("div", "ln notes");
+      if (c.scan != null) notes.dataset.scan = c.scan;
+      paintNotes(notes, e.notes || "", c.scan);
       const foot = cardFoot(e);
       foot.insertBefore(shiftBar("entry", i), foot.children[1]);
       ec.append(top, zone, gear, notes, foot);
@@ -1920,6 +1971,76 @@ function addKw(list) {
 function removeKw(k) { changeKw((own) => own.filter((x) => lc(x) !== lc(k))); }
 function toggleKw(k) { kwCount(k) === sel.size ? removeKw(k) : addKw([k]); }
 
+// rating and caption: per scan, like keywords. The caption replaces the card's notes, which are the caption until you
+// type one; making it the notes again goes back to following them.
+function noteOf(name) {
+  const c = cols.find((x) => x.scan === name);
+  return ((c?.entry != null && S.entries.find((e) => e.id === c.entry)?.notes) || "").trim();   // Write trims it too
+}
+function captionOf(name) { return name in caption ? caption[name] : noteOf(name); }
+function changeMeta(what, fn) {
+  pushUndo({ what, meta: JSON.stringify({ rating, caption }) });
+  for (const n of selected()) fn(n);
+  persistMeta(); paintKw();
+}
+function setRating(r) {
+  if (!sel.size) return;
+  changeMeta("rating", (n) => { if (r) rating[n] = r; else delete rating[n]; });
+}
+function bumpRating(d) {   // ] / [: a star more or less on each selected scan, from its own rating
+  if (!sel.size) return;
+  changeMeta("rating", (n) => { const r = Math.max(0, Math.min(5, (rating[n] || 0) + d)); if (r) rating[n] = r; else delete rating[n]; });
+}
+function commitCaption() {
+  const inp = $("capInput"), v = inp.value.trim();
+  if (!sel.size || v === inp.dataset.shown) return;
+  inp.dataset.shown = v;   // Enter commits, then the blur's change event finds nothing new
+  changeMeta("caption", (n) => { if (v === noteOf(n)) delete caption[n]; else caption[n] = v; });
+}
+function stars(r) { return "★".repeat(r); }
+function paintNotes(line, note, scan) {
+  const own = scan != null && scan in caption, text = own ? caption[scan] : note;
+  line.textContent = text;
+  line.classList.toggle("own", own);
+  line.title = own ? "caption: " + (text || "(none)") + (note ? "\nreplaces the card's note: " + note : "") : note ? "note, written as the caption: " + note : "";
+}
+function paintMeta(cell, n) {
+  const r = rating[n] || 0, st = cell.querySelector(".rated");
+  if (st) { st.textContent = stars(r); st.title = r ? plural(r, "star", "stars") : ""; }
+  // the caption shows on the card when there is one; without one, at the start of the keyword line
+  const notes = cell.closest(".slot")?.querySelector(".entry .ln.notes");
+  if (notes) paintNotes(notes, noteOf(n), n);
+  else if (captionOf(n)) {
+    const line = cell.querySelector(".kws"), cap = el("span", "cap", "“" + captionOf(n) + "”");
+    line.prepend(cap, ...(line.childNodes.length ? [" · "] : []));
+    line.title = "caption: " + captionOf(n) + (line.title ? "\n" + line.title : "");
+  }
+}
+function paintMetaPanel() {
+  const names = selected(), n = names.length, inp = $("capInput");
+  inp.disabled = !n;
+  if (document.activeElement !== inp) {   // never under your typing (background face finding repaints)
+    const caps = new Set(names.map(captionOf));
+    const same = caps.size === 1 ? [...caps][0] : null;
+    inp.value = same ?? "";
+    inp.dataset.shown = inp.value;   // as the box holds it: a one-line box drops a note's line breaks
+    inp.classList.toggle("note", !!same && names.every((x) => !(x in caption)));   // the card's note, not typed here
+    inp.placeholder = !n ? "select scans to caption them" : same == null ? "varies: type to give all " + n + " the same caption"
+      : "no caption" + (n === 1 ? "" : " on the " + n + " scans") + ": type one";
+    inp.title = n && same != null && names.every((x) => !(x in caption)) && same ? "the card's note: Write puts it in as the caption unless you type another" : "";
+  }
+  const rs = new Set(names.map((x) => rating[x] || 0)), r = rs.size === 1 ? [...rs][0] : 0;
+  const btns = [1, 2, 3, 4, 5].map((k) => {
+    const b = el("button", k <= r ? "on" : "", "★");
+    b.type = "button"; b.disabled = !n;
+    b.title = !n ? "select scans first" : r === k ? "click to take the stars off" : "give " + (n === 1 ? "it " : "the " + n + " scans ") + plural(k, "star", "stars") + "  (] / [ add or take off one)";
+    b.onclick = () => { setRating(r === k ? 0 : k); };
+    return b;
+  });
+  const varies = el("span", "varies", rs.size > 1 ? "varies" : "");
+  $("rateStars").replaceChildren(...btns, varies);
+}
+
 // what to offer, never the roll-wide ones:
 // 1. who the gallery thinks is in the selected scans, for faces not named yet (a named face is written as a keyword anyway)
 // 2. the keywords on the scans either side of the selection, nearest first (a roll comes in runs of one subject)
@@ -2028,8 +2149,10 @@ function paintKw() {
     const n = cell.dataset.scan;
     cell.classList.toggle("sel", sel.has(n));
     paintKwLine(cell.querySelector(".kws"), n);
+    paintMeta(cell, n);
     paintResult(cell, n);
   }
+  paintMetaPanel();
   paintWho();
   // the box: keywords on the selection, all-or-some
   const n = sel.size, input = $("kwInput");
@@ -2135,8 +2258,18 @@ function initKeywords() {
       if (own.length) { ev.preventDefault(); removeKw(own[own.length - 1]); }
     } else if (!input.value && mod && lc(ev.key) === "z") {
       ev.preventDefault(); undo();
+    } else if (!input.value && (ev.key === "[" || ev.key === "]") && !mod && !ev.altKey) {
+      ev.preventDefault(); bumpRating(ev.key === "]" ? 1 : -1);
     }
   });
+  const cap = $("capInput");
+  cap.addEventListener("change", commitCaption);
+  cap.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); commitCaption(); cap.blur(); }
+    else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cap.value = cap.dataset.shown || ""; cap.blur(); }
+    else if ((ev.metaKey || ev.ctrlKey) && lc(ev.key) === "z" && cap.value === cap.dataset.shown) { ev.preventDefault(); undo(); }
+  });
+  cap.addEventListener("blur", () => paintMetaPanel());
   document.addEventListener("keydown", (ev) => {
     if ($("strip").hidden || document.querySelector("dialog[open]")) return;
     if (ev.target.closest("input, textarea, select")) return;
@@ -2147,6 +2280,7 @@ function initKeywords() {
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); stepSel(ev.key === "ArrowRight" ? 1 : -1, ev.shiftKey); }
     else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") { ev.preventDefault(); stepRow(ev.key === "ArrowDown" ? 1 : -1, ev.shiftKey); }
     else if (ev.key === "Escape") clearSel();
+    else if ((ev.key === "[" || ev.key === "]") && sel.size) { ev.preventDefault(); bumpRating(ev.key === "]" ? 1 : -1); }
     else if (ev.key === "Enter" && sel.size && !ev.target.closest("button")) { ev.preventDefault(); input.focus(); }
     else if (/^[1-9]$/.test(ev.key) && sel.size) { const k = suggestions()[+ev.key - 1]; if (k) toggleKw(k); }
     else if (ev.key.length === 1 && /\p{L}/u.test(ev.key) && sel.size) {
@@ -2184,13 +2318,17 @@ function openZoom(name) {
     zm.w = full.naturalWidth; zm.h = full.naturalHeight; img.src = full.src; layoutZoom();
   };
   view.src = imageUrl("view", name); full.src = "/api/full/" + encodeURIComponent(name);
-  d.querySelector(".name").textContent = name;
+  paintZoomName();
   d.classList.add("still");
   if (!d.open) d.showModal();
   fSel = -1;
   paintFaces(); paintFaceBar();
   layoutZoom();
   requestAnimationFrame(() => d.classList.remove("still"));
+}
+function paintZoomName() {
+  const nm = $("zoom").querySelector(".name"), r = rating[zm.name] || 0;
+  nm.replaceChildren(zm.name, ...(r ? [el("span", "rated", stars(r))] : []));
 }
 function layoutZoom() {
   const d = $("zoom"), img = d.querySelector("img"), fr = img.parentElement;
@@ -2880,6 +3018,12 @@ function markStranger(scan, i) {
 function zoomKey(ev, inp) {
   if (!zm || zm.drawing || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
   const data = fc[zm.name], typing = inp && !(inp.selectionStart === 0 && inp.selectionEnd === inp.value.length);
+  if (!inp && (ev.key === "[" || ev.key === "]")) {   // rate this scan; the grid follows it, so it's the selection
+    ev.preventDefault();
+    sel = new Set([zm.name]); anchor = lead = zm.name;
+    bumpRating(ev.key === "]" ? 1 : -1); paintZoomName();
+    return true;
+  }
   if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && !typing) {
     const order = scanOrder(), at = order.indexOf(zm.name) + (ev.key === "ArrowRight" ? 1 : -1);
     if (at < 0 || at >= order.length) return true;
@@ -3257,7 +3401,7 @@ async function doWrite(ps) {
       if (res.ok) writtenSig[res.scan] = writeSigs[res.scan];
       const s = S.scans.find((x) => x.name === res.scan);
       if (s && res.v != null) s.v = res.v;   // an in-place write changed the file, so its thumbnail URL changes too
-      if (s && res.ok) { s.tagged = res.tagged; s.region_names = res.region_names; }   // as the file now is
+      if (s && res.ok) { s.tagged = res.tagged; s.region_names = res.region_names; s.rating = res.rating; s.caption = res.caption; }   // as the file now is
     }
     S.keywords = j.keywords;
     S.faces = j.faces; renderFaceNames();
