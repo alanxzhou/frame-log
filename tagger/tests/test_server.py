@@ -413,3 +413,59 @@ def test_a_renamed_folder_names_the_roll(env):
     s = env["client"].post("/api/load", json={"scans_dir": str(folder), "log_path": str(env["log"])}).json()
     assert s["roll"] == "2026-10 Lisbon"   # the name you renamed it to, not the export's "Test roll"
     assert _load(env).json()["roll"] == "Test roll"   # a folder not renamed here: the export's
+
+
+def _xmp(body: bytes) -> bytes:
+    return (b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+            + body + b'</rdf:RDF></x:xmpmeta>')
+
+
+def test_rating_and_caption_are_read_from_the_files(env):
+    # Lightroom writes the rating as an attribute, ExifTool as an element
+    Image.new("RGB", (64, 40)).save(env["scans"] / "1.jpg", xmp=_xmp(
+        b'<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmp:Rating="4">'
+        b'<dc:description><rdf:Alt><rdf:li xml:lang="x-default">Mom &amp; Dad</rdf:li></rdf:Alt></dc:description>'
+        b'</rdf:Description>'))
+    Image.new("RGB", (64, 40)).save(env["scans"] / "2.jpg", xmp=_xmp(
+        b'<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/"><xmp:Rating>2</xmp:Rating></rdf:Description>'))
+    Image.new("RGB", (64, 40)).save(env["scans"] / "10.jpg", xmp=_xmp(
+        b'<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="-1"/>'))   # Lightroom's reject
+    scans = {s["name"]: s for s in _load(env).json()["scans"]}
+    assert (scans["1.jpg"]["rating"], scans["1.jpg"]["caption"]) == (4, "Mom & Dad")
+    assert (scans["2.jpg"]["rating"], scans["2.jpg"]["caption"]) == (2, "")
+    assert scans["10.jpg"]["rating"] == 0
+
+
+def test_rating_and_caption_written_and_cleared(env, monkeypatch):
+    c = env["client"]
+    written = {}   # the args other than the roll's comment
+    monkeypatch.setattr(server, "write_tags", lambda exe, src, dst, args: written.__setitem__(
+        src.name, [a for a in args if not a.startswith("-UserComment")]))
+    _load(env)
+    # without a log card: the caption and rating are still written
+    r = c.post("/api/write", json={"pairs": [{"scan": "1.jpg", "caption": "Mom", "rating": 3}]}).json()
+    assert r["results"][0]["ok"] and (r["results"][0]["caption"], r["results"][0]["rating"]) == ("Mom", 3)
+    assert written["1.jpg"] == ["-ImageDescription=Mom", "-XMP-dc:Description=Mom", "-XMP-xmp:Rating=3"]
+    scan = env["state"].session.scans[0]
+    assert (scan.caption, scan.rating) == ("Mom", 3)   # in place: the file has them now
+    # taken off again: cleared, since the file has them
+    c.post("/api/write", json={"pairs": [{"scan": "1.jpg", "caption": "", "rating": 0}]})
+    assert written["1.jpg"] == ["-ImageDescription=", "-XMP-dc:Description=", "-XMP-xmp:Rating="]
+    assert (scan.caption, scan.rating) == ("", 0)
+    # and with nothing in the file, nothing to clear
+    c.post("/api/write", json={"pairs": [{"scan": "1.jpg", "caption": "", "rating": 0}]})
+    assert written["1.jpg"] == []
+    assert c.post("/api/write", json={"pairs": [{"scan": "1.jpg", "rating": 6}]}).status_code == 400
+
+
+def test_caption_replaces_the_cards_notes(env, monkeypatch):
+    c = env["client"]
+    written = {}
+    monkeypatch.setattr(server, "write_tags", lambda exe, src, dst, args: written.__setitem__(src.name, args))
+    _load(env)
+    assert "-XMP-dc:Description=FAIL me" in c.post("/api/preview", json={"scan": "2.jpg", "entry": 1}).json()["args"]
+    args = c.post("/api/preview", json={"scan": "2.jpg", "entry": 1, "caption": "the harbour", "rating": 5}).json()["args"]
+    assert "-XMP-dc:Description=the harbour" in args and "-XMP-xmp:Rating=5" in args
+    assert not any("FAIL" in a for a in args)
+    c.post("/api/write", json={"pairs": [{"scan": "2.jpg", "entry": 1}]})
+    assert env["state"].session.scans[1].caption == "FAIL me"   # the notes went in as the caption

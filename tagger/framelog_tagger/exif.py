@@ -79,15 +79,32 @@ def resolve_zone(entry: LogEntry, ctx: TagContext) -> tuple[ZoneInfo, str]:
 
 
 def build_args(entry: Optional[LogEntry], ctx: TagContext, keywords: Sequence[str] = (),
-               clear_keywords: bool = False, face_args: Sequence[str] = ()) -> list[str]:
+               clear_keywords: bool = False, face_args: Sequence[str] = (),
+               caption: Optional[str] = None, clear_caption: bool = False,
+               rating: Optional[int] = None, clear_rating: bool = False) -> list[str]:
     """ExifTool tag assignments for one frame. No file paths, no -o/-overwrite.
 
     With no entry (a scan with no log behind it) only the roll-wide tags are written.
     `keywords` are this scan's own, written after the roll's; together they replace the
     file's keywords. With none at all the file's are left alone, unless `clear_keywords`.
     `face_args` are ready-made face-region assignments (see regions.region_args).
+    `caption` is the scan's own caption, which replaces the card's notes; None writes the notes. An empty caption
+    (or none and no notes) leaves the file's alone, unless `clear_caption`.
+    `rating` is 0 to 5 stars; None or 0 leaves the file's alone, unless `clear_rating`.
     """
     args = _frame_args(entry, ctx) if entry else []
+
+    text = (caption if caption is not None else (entry.notes if entry else "")).strip()
+    if text:
+        # Lightroom's Caption field reads dc:description / ImageDescription.
+        args += [f"-ImageDescription={text}", f"-XMP-dc:Description={text}"]
+    elif clear_caption:
+        args += ["-ImageDescription=", "-XMP-dc:Description="]
+
+    if rating:
+        args.append(f"-XMP-xmp:Rating={max(0, min(5, int(rating)))}")
+    elif clear_rating:
+        args.append("-XMP-xmp:Rating=")
 
     if ctx.camera:
         args.append(f"-Model={ctx.camera}")
@@ -152,9 +169,6 @@ def _frame_args(entry: LogEntry, ctx: TagContext) -> list[str]:
         args.append(f"-ExposureTime={et}")
     if entry.lens:
         args += [f"-LensModel={entry.lens}", f"-XMP-aux:Lens={entry.lens}"]
-    if entry.notes:
-        # Lightroom's Caption field reads dc:description / ImageDescription.
-        args += [f"-ImageDescription={entry.notes}", f"-XMP-dc:Description={entry.notes}"]
     return args
 
 

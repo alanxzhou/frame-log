@@ -94,3 +94,24 @@ def test_keywords_roll_first_then_the_scans_own():
     # nothing to write: the file's keywords are left alone, unless asked to clear them
     assert _subjects(build_args(e, TagContext(tz=NY))) == []
     assert _subjects(build_args(None, TagContext(tz=NY), clear_keywords=True)) == [""]
+
+
+def test_caption_replaces_the_notes_and_works_without_a_card():
+    e = LogEntry(frame=1, iso="2026-08-30T14:05:12Z", notes="from the log")
+    ctx = TagContext(tz=NY)
+    assert "-XMP-dc:Description=from the log" in build_args(e, ctx)
+    assert "-XMP-dc:Description=on the beach" in build_args(e, ctx, caption="on the beach")
+    assert "-XMP-dc:Description=from the log" not in build_args(e, ctx, caption="on the beach")
+    # a scan with no card gets its caption too
+    assert build_args(None, ctx, caption="Mom ") == ["-ImageDescription=Mom", "-XMP-dc:Description=Mom"]
+    # an empty caption writes nothing, unless the file has one to take off
+    assert build_args(None, ctx, caption="") == []
+    cleared = build_args(e, ctx, caption="", clear_caption=True)
+    assert "-ImageDescription=" in cleared and "-XMP-dc:Description=" in cleared
+
+
+def test_rating():
+    ctx = TagContext(tz=NY)
+    assert build_args(None, ctx, rating=3) == ["-XMP-xmp:Rating=3"]
+    assert build_args(None, ctx, rating=0) == [] and build_args(None, ctx, rating=None, clear_rating=True) == ["-XMP-xmp:Rating="]
+    assert build_args(None, ctx, rating=0, clear_rating=True) == ["-XMP-xmp:Rating="]

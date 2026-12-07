@@ -176,8 +176,8 @@ running tagger only. The export file is never changed, and **Change roll** or
 restarting the tagger drops them.
 
 A scan in a slot with no card, with or without an export, still gets the
-roll-wide tags and its own keywords and named faces, but no date, GPS or gear
-tags.
+roll-wide tags and its own keywords, named faces, caption and rating, but no
+date, GPS or gear tags.
 
 **Write** writes the tags into every scan in place. Fill in *write to*
 on the setup screen to leave the originals alone and write tagged copies into
@@ -252,6 +252,24 @@ computer next to the remembered setup values (`keywords.json` in
 The keywords on your Lightroom photos join it too (see below). **Library…** lists them with
 counts. Removing one stops suggesting it, even if it turns up on a photo again; use it on a scan
 and it's back.
+
+### Captions and ratings
+
+Under the keywords are a **Caption** box and a **Rating** of 1 to 5 stars, for the selected scans, as in
+Lightroom. Both work with or without a log export.
+
+- **Rating**: **]** adds a star to each selected scan and **[** takes one off (also in the large view, on the
+  scan you're looking at, and in the keyword box while it's empty). Click a star in the panel to give every
+  selected scan that many; click the lit one again to take them off. *varies* means the selected scans have
+  different ratings. A scan's stars show next to its name.
+- **Caption**: type it and press Enter (or click away). With several scans selected it gives them all the
+  same caption; *varies* means theirs differ. Esc leaves it as it was.
+- **The card's note is the caption until you type one.** The box shows it in grey italics. A caption you
+  type replaces the note for that scan, and the card shows the caption in italics (its tooltip has the note).
+  Type the note back in and the scan follows the note again. An empty caption writes no caption.
+- Ratings and captions already in the files (Lightroom's, or an earlier Write) are read at **Load roll**,
+  and kept in the browser with the keywords. ⌘/Ctrl-Z undoes them.
+- Taking the rating or caption off a scan that has one in the file clears it on Write.
 
 ### Your Lightroom library
 
@@ -410,7 +428,8 @@ The setup screen covers everything per roll. The command itself takes only:
 | lat / lon / alt / accuracy | GPSLatitude/Longitude/Altitude (+Ref), GPSHPositioningError |
 | lens | LensModel, XMP-aux:Lens |
 | aperture, shutter | FNumber, ExposureTime |
-| notes | ImageDescription, XMP-dc:Description (Lightroom's Caption) |
+| notes, or the scan's own caption | ImageDescription, XMP-dc:Description (Lightroom's Caption) |
+| rating | XMP-xmp:Rating (Lightroom's stars) |
 | roll, film, frame # | UserComment |
 | keywords | XMP-dc:Subject (Lightroom's Keywords) |
 | named faces | XMP-mwg-rs:RegionInfo (face regions) and XMP-dc:Subject (see [Faces](#faces)) |
