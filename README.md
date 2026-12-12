@@ -11,6 +11,11 @@ no accounts, all data stays on your phone in localStorage until you export it.
 - `icon-192.png`, `icon-512.png` — home screen icons
 - `tagger/` — desktop companion that writes a roll's log into the lab scans'
   EXIF/XMP; see [tagger/README.md](tagger/README.md). Not part of the PWA.
+- `scripts/photos_keywords_from_files.py` — macOS helper that copies the
+  keywords embedded in each photo's original file into Apple Photos (for
+  uploads from the iCloud.com website, which stopped importing them in 2026).
+  Needs osxphotos and ExifTool; usage is in the script's docstring. Not part of
+  the PWA.
 
 ## Install on your phone
 
